@@ -1,0 +1,89 @@
+# ---- Rust ----
+# Cargo.lock is deliberately not ignored: commit it for reproducible builds.
+target/
+**/*.rs.bk
+*.pdb
+**/mutants.out*/
+
+# ---- C ----
+# Object and precompiled files
+*.o
+*.obj
+*.ko
+*.elf
+*.d
+*.gch
+*.pch
+
+# Libraries
+*.a
+*.la
+*.lib
+*.lo
+*.so
+*.so.*
+*.dylib
+*.dll
+
+# Executables and firmware images
+*.exe
+*.out
+*.hex
+*.map
+
+# Debug files
+*.dSYM/
+*.su
+*.idb
+
+# CMake
+CMakeCache.txt
+CMakeFiles/
+CMakeUserPresets.json
+cmake_install.cmake
+cmake-build-*/
+compile_commands.json
+
+# ---- Python ----
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Packaging (C and CMake also use build/)
+build/
+dist/
+*.egg-info/
+*.egg
+.eggs/
+wheels/
+pip-wheel-metadata/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Environment files
+.env
+.env.*
+!.env.example
+
+# Test, type-check and lint caches
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.pyre/
+.tox/
+.nox/
+.coverage
+.coverage.*
+htmlcov/
+.hypothesis/
+.ipynb_checkpoints/
+
+# ---- Editors and OS ----
+.DS_Store
+.idea/
+.vscode/
+*.swp
+*~
