@@ -1,0 +1,23 @@
+# Copied to panel-test.toml by tools/install-runner.sh.
+
+# Connects to epd-runner. The key can't be used for anything else.
+command = [
+    "ssh", "-T",
+    "-o", "BatchMode=yes",
+    "-o", "IdentitiesOnly=yes",
+    "-o", "ServerAliveInterval=15",
+    "-i", "@KEY@",
+    "epd-agent@@HOST@",
+]
+
+# Gray card patches next to the panel, in pixels of photo.jpg (optional).
+# Changes between two tests mean that the light or the camera changed.
+# reference_points = [[1800, 200], [1800, 500], [1800, 800]]
+
+# Corners of the display area, in pixels of photo.jpg. The panel's own top left
+# corner is where the image starts, even if the camera is upside down.
+# [corners]
+# top_left = [310, 95]
+# top_right = [1640, 120]
+# bottom_right = [1600, 1010]
+# bottom_left = [350, 1030]

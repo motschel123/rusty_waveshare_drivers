@@ -1,0 +1,12 @@
+# Installed as /etc/epd-runner.nft. Blocks connections started by epd-agent, and
+# leaves other users and any other firewall alone.
+table inet epd_runner
+delete table inet epd_runner
+
+table inet epd_runner {
+    chain output {
+        type filter hook output priority 0; policy accept;
+        meta skuid "epd-agent" ct state established,related accept
+        meta skuid "epd-agent" reject
+    }
+}

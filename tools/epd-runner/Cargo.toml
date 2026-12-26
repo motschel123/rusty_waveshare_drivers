@@ -1,0 +1,13 @@
+[package]
+name = "epd-runner"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.89"
+description = "Runs checked panel tests on the Raspberry Pi and returns a photo"
+publish = false
+
+[dependencies]
+rusty_waveshare_drivers = { path = "../..", features = ["serde"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+toml = "0.9"

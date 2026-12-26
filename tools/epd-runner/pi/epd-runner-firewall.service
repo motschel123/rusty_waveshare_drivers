@@ -1,0 +1,14 @@
+[Unit]
+Description=Block outgoing connections of epd-agent
+Wants=network-pre.target
+Before=network-pre.target
+After=nftables.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/nft -f /etc/epd-runner.nft
+ExecStop=/usr/sbin/nft delete table inet epd_runner
+
+[Install]
+WantedBy=multi-user.target

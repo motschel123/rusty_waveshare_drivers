@@ -87,3 +87,7 @@ htmlcov/
 .vscode/
 *.swp
 *~
+
+# ---- Panel tuning ----
+tuning/runs/
+tuning/panel-test.toml

@@ -1,0 +1,25 @@
+# Installed as /etc/epd-runner.toml on the Raspberry Pi. Only root can change it.
+
+state_dir = "/var/lib/epd-runner/state"
+
+# Waveshare recommends at least 180 seconds between refreshes.
+min_interval_secs = 180
+
+[camera]
+device = "/dev/video0"
+width = 1920
+height = 1080
+skip_frames = 30
+
+# Fixes exposure, white balance and focus, so that photos are comparable.
+# Names and values depend on the camera. List them with `v4l2-ctl --list-ctrls`.
+# Automatic modes must be turned off before the matching value can be set.
+controls = [
+    # "auto_exposure=1",
+    # "exposure_time_absolute=250",
+    # "gain=0",
+    # "white_balance_automatic=0",
+    # "white_balance_temperature=4600",
+    # "focus_automatic_continuous=0",
+    # "focus_absolute=30",
+]
