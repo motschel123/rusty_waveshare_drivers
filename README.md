@@ -11,6 +11,7 @@ Rust ports of Waveshare's e-Paper C drivers. So far: the
 | `src/rpi.rs` | Raspberry Pi pins, SPI and GPIO setup |
 | `epaper/` | [Shows any image](#show-any-image), from the command line, Rust, Python or C |
 | `examples/epd13in3k/` | Demo for the Raspberry Pi |
+| `flake.nix`, `nix/` | [Packages and a module for NixOS](#nixos) |
 | `tests/c_parity.rs` | Compares the bus traffic with the original C driver |
 | `tools/epd-runner/` | Runs panel tests on the Raspberry Pi, within safety limits |
 | `tools/panel-test/` | Sends these tests from your computer, and measures the photo |
@@ -41,7 +42,9 @@ Waveshare's demo. Only the waveform differs. The last one is what the `epaper` c
 shows by default. These are webcam photos with automatic exposure, straightened,
 cropped and converted to grayscale, but not edited otherwise.
 
-## Raspberry Pi setup
+## Installation
+
+### Raspberry Pi OS
 
 For a Raspberry Pi 2 or newer with 32-bit or 64-bit Raspberry Pi OS.
 
@@ -67,28 +70,85 @@ For a Raspberry Pi 2 or newer with 32-bit or 64-bit Raspberry Pi OS.
 
    `/dev/spidev0.0` should exist afterwards.
 
-4. In this folder, fetch Waveshare's C driver and sample pictures, which the
-   tests and the demo use. They take up about 1.9 GB.
+4. Download this project:
 
    ```bash
-   git submodule update --init
+   git clone https://github.com/motschel123/rusty_waveshare_drivers.git
+   cd rusty_waveshare_drivers
    ```
 
-Cargo downloads the Rust dependencies during the first build.
+5. Build the `epaper` command and the library for Python and C. The first build also
+   downloads the Rust dependencies.
+
+   ```bash
+   cargo build --release -p epaper
+   ```
+
+   The command is `target/release/epaper` afterwards.
+
+### NixOS
+
+For a Raspberry Pi 3, 4 or Zero 2 W with 64-bit NixOS. Add the flake to that of your
+system:
+
+```nix
+{
+  inputs = {
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
+    epaper.url = "github:motschel123/rusty_waveshare_drivers";
+    epaper.inputs.nixpkgs.follows = "nixpkgs";
+  };
+
+  outputs = { nixpkgs, epaper, ... }: {
+    nixosConfigurations.my-pi = nixpkgs.lib.nixosSystem {
+      system = "aarch64-linux";
+      modules = [
+        ./configuration.nix
+        epaper.nixosModules.default
+        ({ pkgs, ... }: {
+          hardware.epaper.enable = true;
+          hardware.epaper.users = [ "alice" ]; # may use the panel without sudo
+
+          # Only for Python
+          environment.systemPackages = [
+            (pkgs.python3.withPackages (ps: [ ps.epaper ps.pillow ]))
+          ];
+        })
+      ];
+    };
+  };
+}
+```
+
+Run `nixos-rebuild switch` and reboot, as this also enables SPI. Then:
+
+```bash
+epaper photo.jpg
+```
+
+The [options below](#show-any-image) are the same. In Python, `import epaper` works
+without further setup.
+
+If you enable SPI in another way, set `hardware.epaper.enableSpi = false`. This is also
+needed for a Raspberry Pi 5, which is untested.
+
+To only try the conversion, on Linux or a Mac with Apple silicon:
+
+```bash
+nix run github:motschel123/rusty_waveshare_drivers -- photo.jpg --preview preview.png
+```
 
 ## Show any image
 
-On the Raspberry Pi, from this folder:
-
-```bash
-cargo build --release -p epaper
-```
+After the [installation](#installation), on the Raspberry Pi:
 
 ```bash
 target/release/epaper photo.jpg
 ```
 
-This accepts BMP, GIF, JPEG, PNG, PNM, TIFF and WebP files of any size. It
+On NixOS, the command is just `epaper`.
+
+The command accepts BMP, GIF, JPEG, PNG, PNM, TIFF and WebP files of any size. It
 
 - applies the color profile and the orientation stored in the file,
 - scales the image to 960 x 680 and puts transparent areas on white,
@@ -117,8 +177,8 @@ stays without power.
 
 ### Python
 
-Build as above. The module [epaper.py](epaper/python/epaper.py) uses the library
-from `target/release` and needs no other packages:
+The module [epaper.py](epaper/python/epaper.py) uses the library from
+`target/release` and needs no other packages. On NixOS, leave out the first two lines:
 
 ```python
 import sys
@@ -228,7 +288,14 @@ python3 epaper/python/clock.py
 
 ## Demo
 
-On the Raspberry Pi, from this folder:
+The demo and the tests need Waveshare's C driver and sample pictures, which take up
+about 1.9 GB. Fetch them in this folder:
+
+```bash
+git submodule update --init
+```
+
+Then, on the Raspberry Pi:
 
 ```bash
 cargo run --release --example epd13in3k
