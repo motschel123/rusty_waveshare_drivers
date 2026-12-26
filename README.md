@@ -25,6 +25,19 @@ Rust ports of Waveshare's e-Paper C drivers. So far: the
 
 [tuning/log.md](tuning/log.md) has the measurements.
 
+Waveshare's sample picture `13in3k_Scale.bmp` on the same panel:
+
+| Original file | C driver's settings |
+|---|---|
+| ![Original file](docs/comparison/original.jpg) | ![C driver's settings](docs/comparison/stock.jpg) |
+| **New settings, same pixels** | **New settings, with dithering** |
+| ![New settings, same pixels](docs/comparison/new.jpg) | ![New settings, with dithering](docs/comparison/new-dithered.jpg) |
+
+The second and third picture use the same four gray levels per pixel, reduced like in
+Waveshare's demo. Only the waveform differs. The last one is what the `epaper` command
+shows by default. These are webcam photos with automatic exposure, straightened,
+cropped and converted to grayscale, but not edited otherwise.
+
 ## Raspberry Pi setup
 
 For a Raspberry Pi 2 or newer with 32-bit or 64-bit Raspberry Pi OS.
@@ -206,4 +219,5 @@ WITHOUT ANY WARRANTY. See [LICENSE](LICENSE) for details.
 `src/epd13in3k`, `src/rpi.rs` and `examples/epd13in3k` are ported from
 [Waveshare's e-Paper library](https://github.com/waveshare/e-Paper). The original is
 under the terms in [LICENSE-WAVESHARE](LICENSE-WAVESHARE), which have to be kept in
-copies. The `e-Paper` submodule isn't covered by the license of this project.
+copies. The `e-Paper` submodule and the picture shown in `docs/comparison` aren't
+covered by the license of this project.
