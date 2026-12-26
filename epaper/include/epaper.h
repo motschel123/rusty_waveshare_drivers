@@ -66,6 +66,27 @@ int epaper_show(const epaper_picture *picture);
 /* Turn the panel white, for example to store it. */
 int epaper_clear(void);
 
+/* The panel, for several pictures in a row with partial refreshes: fast, without
+ * flicker, and only where the picture changed. Don't use it in several threads at
+ * once, and don't call epaper_show() or epaper_clear() while it is open. */
+typedef struct epaper_panel epaper_panel;
+
+/* Switch the panel on. Close it with epaper_panel_close() in any case, as it stays
+ * under power until then. */
+epaper_panel *epaper_panel_open(void);
+
+/* Show a picture with a full refresh, which takes about 10 seconds. Do this now and
+ * then, as it removes the traces of partial refreshes. */
+int epaper_panel_show(epaper_panel *panel, const epaper_picture *picture);
+
+/* Show a picture with a partial refresh. It must be the whole picture, converted with
+ * EPAPER_BLACK_WHITE. The first one after epaper_panel_open(), or after one with
+ * grays, gets a full refresh. */
+int epaper_panel_update(epaper_panel *panel, const epaper_picture *picture);
+
+/* Switch the panel off. It keeps the picture. panel can be NULL. */
+int epaper_panel_close(epaper_panel *panel);
+
 /* The error of the last call that failed in this thread. Valid until the next
  * failure. */
 const char *epaper_last_error(void);

@@ -11,7 +11,7 @@ use std::ptr;
 
 use image::RgbaImage;
 
-use crate::{Colors, Fit, Options, Picture, Rotation};
+use crate::{Colors, Fit, Options, Panel, Picture, Rotation};
 
 /// Plain numbers, as invalid values for a Rust enum would be undefined behavior.
 /// Zero is the default for each field.
@@ -72,8 +72,8 @@ fn status(result: Option<()>) -> c_int {
     if result.is_some() { 0 } else { -1 }
 }
 
-fn into_pointer(picture: Option<Picture>) -> *mut Picture {
-    picture.map_or(ptr::null_mut(), |picture| Box::into_raw(Box::new(picture)))
+fn into_pointer<T>(value: Option<T>) -> *mut T {
+    value.map_or(ptr::null_mut(), |value| Box::into_raw(Box::new(value)))
 }
 
 /// # Safety
@@ -209,4 +209,62 @@ pub unsafe extern "C" fn epaper_show(picture: *const Picture) -> c_int {
 #[unsafe(no_mangle)]
 pub extern "C" fn epaper_clear() -> c_int {
     status(catch(crate::clear))
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn epaper_panel_open() -> *mut Panel {
+    into_pointer(catch(Panel::open))
+}
+
+/// # Safety
+///
+/// `panel` must be null or an open panel that no other thread is using, and
+/// `picture` null or a picture that wasn't freed.
+unsafe fn with_panel(
+    panel: *mut Panel,
+    picture: *const Picture,
+    draw: impl FnOnce(&mut Panel, &Picture) -> Result<(), Box<dyn Error>>,
+) -> c_int {
+    status(catch(|| {
+        // SAFETY: Guaranteed by the caller.
+        let (panel, picture) = unsafe { (panel.as_mut(), picture.as_ref()) };
+        draw(
+            panel.ok_or("panel is null")?,
+            picture.ok_or("picture is null")?,
+        )
+    }))
+}
+
+/// # Safety
+///
+/// `panel` must be null or an open panel that no other thread is using, and
+/// `picture` null or a picture that wasn't freed.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn epaper_panel_show(panel: *mut Panel, picture: *const Picture) -> c_int {
+    // SAFETY: Guaranteed by the caller.
+    unsafe { with_panel(panel, picture, Panel::show) }
+}
+
+/// # Safety
+///
+/// `panel` must be null or an open panel that no other thread is using, and
+/// `picture` null or a picture that wasn't freed.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn epaper_panel_update(panel: *mut Panel, picture: *const Picture) -> c_int {
+    // SAFETY: Guaranteed by the caller.
+    unsafe { with_panel(panel, picture, Panel::update) }
+}
+
+/// # Safety
+///
+/// `panel` must be null or an open panel that no other thread is using. It can't be
+/// used after.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn epaper_panel_close(panel: *mut Panel) -> c_int {
+    if panel.is_null() {
+        return 0;
+    }
+    // SAFETY: Created by `into_pointer`, and not closed as the caller guarantees.
+    let panel = unsafe { Box::from_raw(panel) };
+    status(catch(|| panel.close()))
 }

@@ -1,7 +1,7 @@
 //! Every tunable constant of the communication protocol, except the waveform
 //! tables, which live in [`super::waveform`].
 //!
-//! The values are those of Waveshare's `EPD_13in3k.c` V1.0. The driver itself
+//! Unless noted, the values are those of Waveshare's `EPD_13in3k.c` V1.0. The driver itself
 //! contains no magic numbers, so experiments only need to touch this file.
 
 /// Panel width in pixels (RAM X direction).
@@ -84,8 +84,9 @@ pub mod value {
     pub const DATA_ENTRY_MODE: u8 = 0x03;
     /// `TemperatureSensor`: use the built-in sensor.
     pub const INTERNAL_TEMPERATURE_SENSOR: u8 = 0x80;
-    /// Parameters of `DisplayOption` for partial refresh.
-    pub const DISPLAY_OPTION_PARTIAL: [u8; 10] = [0, 0, 0, 0, 0, 0x40, 0, 0, 0, 0];
+    /// Parameters of `DisplayOption` for partial refresh. The C driver has 0x40 in
+    /// the sixth byte, which swaps the RAM planes after each refresh.
+    pub const DISPLAY_OPTION_PARTIAL: [u8; 10] = [0; 10];
     /// Parameter of `DeepSleep`.
     pub const DEEP_SLEEP_MODE: u8 = 0x03;
     /// Valid bits in the high byte of a RAM address.

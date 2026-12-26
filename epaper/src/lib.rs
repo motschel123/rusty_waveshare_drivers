@@ -8,14 +8,17 @@
 //! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
 //!
+//! [`Panel`] is for several pictures in a row, with partial refreshes.
+//!
 //! [`ffi`] has the same functions for other programming languages.
 
 mod display;
 pub mod dither;
 pub mod ffi;
 mod picture;
+mod screen;
 
-pub use display::{clear, show};
+pub use display::{Panel, clear, show};
 pub use picture::{Colors, Fit, Options, Picture, Rotation};
 
 /// The panel's width in pixels.

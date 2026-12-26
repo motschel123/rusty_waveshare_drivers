@@ -3,6 +3,7 @@
 Doesn't use the panel. Pillow is optional.
 """
 
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -49,6 +50,11 @@ class PreviewTest(unittest.TestCase):
         for options in ({"colors": "red"}, {"fit": "x"}, {"rotate": 45}):
             with self.assertRaises(ValueError):
                 epaper.preview(gray_image(0), **options)
+
+    @unittest.skipIf(sys.platform == "linux", "would use the panel")
+    def test_panel_error(self):
+        with self.assertRaisesRegex(epaper.EpaperError, "Raspberry Pi"):
+            epaper.Panel()
 
     @unittest.skipIf(Image is None, "needs Pillow")
     def test_pillow(self):

@@ -20,6 +20,9 @@ Rust ports of Waveshare's e-Paper C drivers. So far: the
 
 - Four gray images use a new waveform with evenly spaced grays. With the original
   one (`Settings::STOCK`), both grays are nearly black.
+- Partial refreshes are fixed. The C driver cuts large ones short, and is written in
+  a way that can undo an update when the next one is for another area. A new waveform
+  doubles their contrast, and keeps older content from fading.
 - `display_mono_sharp` shows black/white images with this waveform too. Fine lines,
   small text and dithering are much clearer than with `display`.
 
@@ -139,6 +142,14 @@ ImageDraw.Draw(image).text((40, 40), "Hello", fill=0, font_size=80)
 epaper.show(image)
 ```
 
+For [partial refreshes](#partial-refreshes), use `epaper.Panel`:
+
+```python
+with epaper.Panel() as panel:
+    panel.update("first.png")
+    panel.update("second.png")
+```
+
 `epaper.preview` takes the same arguments and returns the pixels instead. To move
 the library elsewhere, set the environment variable `EPAPER_LIB` to its path.
 
@@ -178,6 +189,43 @@ int main(void) {
 cc show.c -Iepaper/include -Ltarget/release -lepaper -Wl,-rpath,"$PWD/target/release" -o show
 ```
 
+### Partial refreshes
+
+These take about 1.25 instead of 8 seconds and don't flicker, but only show black and
+white. They are for content that changes often, such as a clock or a menu. `Panel` keeps
+the panel on in between:
+
+| | Python | Rust | C |
+|---|---|---|---|
+| Switch on | `with epaper.Panel() as panel:` | `Panel::open()` | `epaper_panel_open` |
+| Partial refresh | `panel.update(image)` | `panel.update(&picture)` | `epaper_panel_update` |
+| Full refresh | `panel.show(image)` | `panel.show(&picture)` | `epaper_panel_show` |
+| Switch off | end of the `with` block | `panel.close()` | `epaper_panel_close` |
+
+Always pass the whole image. Only the part that differs from the last one is
+refreshed. The first update is a full refresh.
+
+- Do a full refresh now and then, as partial ones leave traces.
+- For text and drawings, turn dithering off. Otherwise, a small change can alter the
+  dots around it.
+
+In C, with pictures that were converted with `EPAPER_BLACK_WHITE`:
+
+```c
+epaper_panel *panel = epaper_panel_open();
+int failed = !panel || epaper_panel_update(panel, first) != 0
+                    || epaper_panel_update(panel, second) != 0;
+if (failed) fprintf(stderr, "%s\n", epaper_last_error());
+epaper_panel_close(panel);
+```
+
+[clock.py](epaper/python/clock.py) is a complete example. It shows the time for half a
+minute:
+
+```bash
+python3 epaper/python/clock.py
+```
+
 ## Demo
 
 On the Raspberry Pi, from this folder:
@@ -187,6 +235,13 @@ cargo run --release --example epd13in3k
 ```
 
 To use another folder of sample pictures, add `-- PIC_DIR`.
+
+This checks partial refreshes. The start of [its source](examples/partial_refresh.rs)
+describes what the panel should show in the end:
+
+```bash
+cargo run --release --example partial_refresh
+```
 
 ## Tests
 

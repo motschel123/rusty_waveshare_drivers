@@ -36,3 +36,49 @@ Open points:
 - The gray levels were only measured at room temperature.
 - Every test started from a white screen. Ghosting after other images and long-term
   effects weren't tested.
+
+## 2026-12-26: partial refreshes
+
+One black/white test chart as a partial refresh of 960 x 544 pixels, on a white
+screen. Pulses are in frames, `+` is toward the new color. Contrast as above.
+
+| Test | Pulses for changed pixels | Contrast |
+|---|---|---|
+| Stock (C driver) | +3 +10 +5, with short gaps | 2.3 |
+| **New** | +18 | 5.1 |
+| New, with one flash | +10 -10 +18 | 4.4 |
+| New, with a longer flash | +20 -20 +18 | 4.7 |
+| For comparison: four gray waveform | | 4.7 |
+
+A single pulse of 18 frames has the best contrast. But `examples/partial_refresh.rs`,
+which does 11 updates in a row, showed that older black content fades: driving pixels
+to white affects all black pixels in the same columns, also outside of the region.
+
+To compare waveforms for this, one four gray waveform can contain two updates. Each
+gray level stands for one history, such as "black, then white". Reflectance relative to
+the white next to it, after the second update:
+
+| Second update | Old black above changes to white | Black cells of a checkerboard | Unchanged black elsewhere |
+|---|---|---|---|
+| Stock (C driver) | 0.69 | 0.94 | 0.55 |
+| Single pulse, 18 frames | 0.74 | 0.90 | 0.26 |
+| White first, then black | 0.19 | 0.17 | 0.20 |
+| **The same, without net charge for unchanged black** | 0.21 | 0.17 | 0.22 |
+
+Chosen: the last one. The pulses take 36 frames in total. Unchanged white pixels aren't
+driven.
+
+`examples/partial_refresh.rs` confirmed it, with 11 updates in a row. Darkest part of
+the lines and mean of the checkerboard cells, relative to the white next to them:
+
+| | Lines below one change to white | Lines below 7 checkerboard updates | Checkerboard, top to bottom |
+|---|---|---|---|
+| Single pulse, 18 frames | 0.72 | 0.95 | 0.99 to 0.61 |
+| Chosen waveform | 0.06 | 0.30 | 0.25 to 0.19 |
+
+The lines still fade a little after many updates of the same columns, so a full
+refresh is needed now and then.
+
+`epaper/python/clock.py` with 30 partial refreshes after a full one: black segments at
+0.18 to 0.25 and switched off ones at 0.96 to 1.00, relative to the white above and
+below. The full refresh took 7.7 seconds, the partial ones 1.2 to 1.3 (the first 2.3).

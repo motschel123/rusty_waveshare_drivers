@@ -2,8 +2,9 @@
 //! with partial refresh, or four gray levels.
 //!
 //! This is a port of Waveshare's `EPD_13in3k.c` V1.0. With [`Settings::STOCK`],
-//! both produce the same bus traffic, which `tests/c_parity.rs` checks. The
-//! default settings differ in the four gray waveform.
+//! both produce the same bus traffic, which `tests/c_parity.rs` checks, except
+//! for fixes to partial refreshes. The default settings use better waveforms for
+//! these and for four grays.
 //!
 //! - [`protocol`] holds the commands, register values, timings and SPI settings.
 //! - [`waveform`] holds the look-up tables.
@@ -18,7 +19,7 @@
 //! | Init | Display |
 //! |---|---|
 //! | [`Epd13in3k::init`] | [`clear`](Epd13in3k::clear), [`display`](Epd13in3k::display), [`display_base`](Epd13in3k::display_base), [`fill_base`](Epd13in3k::fill_base) |
-//! | [`Epd13in3k::init_partial`] | [`display_partial`](Epd13in3k::display_partial) |
+//! | [`Epd13in3k::init_partial`] | [`display_partial`](Epd13in3k::display_partial), [`set_base`](Epd13in3k::set_base) |
 //! | [`Epd13in3k::init_gray4`] | [`display_gray4`](Epd13in3k::display_gray4), [`display_mono_sharp`](Epd13in3k::display_mono_sharp) |
 
 mod error;
@@ -92,6 +93,7 @@ where
     ///
     /// Show a background with [`display_base`](Self::display_base) or
     /// [`fill_base`](Self::fill_base) first, or the background will be garbled.
+    /// Deep sleep loses the background too.
     pub fn init_partial(&mut self) -> Result<(), Error<SPI::Error, P>> {
         let io = &mut self.interface;
         io.reset()?;
@@ -142,9 +144,26 @@ where
         self.update(value::update::FULL)
     }
 
+    /// Makes a full image of [`MONO_BUFFER_LEN`] bytes the background for partial
+    /// refreshes, without showing it. For images that the panel already shows, as
+    /// after [`display_mono_sharp`](Self::display_mono_sharp). Needs
+    /// [`init_partial`](Self::init_partial).
+    pub fn set_base(&mut self, image: &[u8]) -> Result<(), Error<SPI::Error, P>> {
+        check_len(image, MONO_BUFFER_LEN)?;
+        self.set_window(0, 0, WIDTH - 1, HEIGHT - 1)?;
+        for plane in [Command::WriteRam1, Command::WriteRam2] {
+            self.set_cursor(0, 0)?;
+            self.interface
+                .command_with_data(plane, image.iter().copied())?;
+        }
+        Ok(())
+    }
+
     /// Updates part of the screen with an image of [`Region::buffer_len`] bytes.
     ///
-    /// The region is snapped to a horizontal grid of eight pixels.
+    /// Can be repeated for the same or other regions. The region is snapped to a
+    /// horizontal grid of eight pixels. Do a full refresh now and then, as partial
+    /// ones leave more ghosting.
     pub fn display_partial(
         &mut self,
         image: &[u8],
@@ -154,17 +173,19 @@ where
         let expected = region.buffer_len().ok_or(Error::InvalidRegion)?;
         check_len(image, expected)?;
 
-        // FIXME: the C driver counts bytes in a 16-bit integer, so regions above
-        // 65535 bytes are cut short. A full-screen update only sends 16064 of its
-        // 81600 bytes. Kept so that the port matches; use `expected` to fix it.
-        let sent = usize::from(expected as u16);
-
         let (x, y) = (start * 8, region.y);
         self.set_window(x, y, (end - 1) * 8, y + region.height - 1)?;
         self.set_cursor(x, y)?;
         self.interface
-            .command_with_data(Command::WriteRam1, image[..sent].iter().copied())?;
-        self.update(value::update::PARTIAL)
+            .command_with_data(Command::WriteRam1, image.iter().copied())?;
+        self.update(value::update::PARTIAL)?;
+
+        // The next refresh compares with what is on the screen now. The C driver
+        // lets the controller swap both planes instead, but then the new image
+        // lacks this region if the next update is for another one.
+        self.set_cursor(x, y)?;
+        self.interface
+            .command_with_data(Command::WriteRam2, image.iter().copied())
     }
 
     /// Shows a full four gray image of [`GRAY4_BUFFER_LEN`] bytes.

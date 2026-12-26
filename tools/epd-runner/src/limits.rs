@@ -32,7 +32,7 @@ pub const MAX_FRAMES: u32 = 372;
 /// Highest net charge per pixel transition, in volt frames. The stock partial
 /// waveform reaches this, while the four gray one is fully balanced.
 pub const MAX_IMBALANCE: f64 = 18.0 * 15.0;
-/// Larger partial updates are cut short by the driver, like in the C code.
+/// The C driver cuts larger partial updates short.
 pub const MAX_PARTIAL_LEN: usize = u16::MAX as usize;
 
 /// Rejects requests that could harm the panel or that the driver can't show.
@@ -169,12 +169,12 @@ mod tests {
         check(&Request::new(Mode::Mono)).unwrap();
         check(&Request::new(Mode::Photo)).unwrap();
         assert_eq!(frames(&waveform::GRAY4_STOCK), 186);
-        assert_eq!(frames(&waveform::PARTIAL), 20);
+        assert_eq!(frames(&waveform::PARTIAL_STOCK), 20);
         for table in 0..4 {
             assert_eq!(imbalance(&waveform::GRAY4_STOCK, table), 0.0);
         }
-        assert_eq!(imbalance(&waveform::PARTIAL, 1), -MAX_IMBALANCE);
-        assert_eq!(imbalance(&waveform::PARTIAL, 2), MAX_IMBALANCE);
+        assert_eq!(imbalance(&waveform::PARTIAL_STOCK, 1), -MAX_IMBALANCE);
+        assert_eq!(imbalance(&waveform::PARTIAL_STOCK, 2), MAX_IMBALANCE);
     }
 
     #[test]

@@ -41,8 +41,44 @@ impl Waveform {
     }
 }
 
-/// `Lut_Partial` in the C driver.
+/// Partial refreshes, tuned with a camera (see `tuning/log.md`).
+///
+/// Driving a pixel to white also fades black pixels in the same column, even outside
+/// of the updated region. Therefore:
+///
+/// 1. Pixels that turn white get their pulse first. At its end, unchanged black
+///    pixels get a short one too, so that step 2 leaves no charge behind in them.
+/// 2. Pixels that turn black get their pulse. At its end, unchanged black pixels are
+///    darkened again.
 pub const PARTIAL: Waveform = Waveform {
+    levels: [
+        [0x21, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00], // stays black
+        [0xA0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00], // black to white
+        [0x05, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00], // white to black
+        [0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00], // stays white
+        [0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00], // VCOM
+    ],
+    timings: [
+        [12, 6, 12, 6, 0],
+        [0, 0, 0, 0, 0],
+        [0, 0, 0, 0, 0],
+        [0, 0, 0, 0, 0],
+        [0, 0, 0, 0, 0],
+        [0, 0, 0, 0, 0],
+        [0, 0, 0, 0, 0],
+        [0, 0, 0, 0, 0],
+        [0, 0, 0, 0, 0],
+        [0, 0, 0, 0, 1],
+    ],
+    frame_rates: [0x22, 0x22, 0x22, 0x22, 0x22],
+    gate_voltage: 0x17,
+    source_voltages: [0x41, 0xA8, 0x32],
+    vcom: 0x18,
+};
+
+/// `Lut_Partial` in the C driver. Black comes out as gray, and older black content
+/// fades with each refresh.
+pub const PARTIAL_STOCK: Waveform = Waveform {
     levels: [
         [0x15, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00],
         [0x2A, 0x88, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00],

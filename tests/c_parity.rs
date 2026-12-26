@@ -160,21 +160,30 @@ fn image(len: usize) -> Vec<u8> {
         .collect()
 }
 
-fn assert_parity(scenario: &str, run: impl FnOnce(&mut MockEpd) -> MockResult) {
+fn c_trace(scenario: &str) -> String {
     let output = Command::new(c_reference()).arg(scenario).output().unwrap();
     assert!(output.status.success(), "unknown C scenario {scenario}");
-    let expected = String::from_utf8(output.stdout).unwrap();
-    assert!(!expected.is_empty());
+    let trace = String::from_utf8(output.stdout).unwrap();
+    assert!(!trace.is_empty());
+    trace
+}
 
+fn rust_trace(run: impl FnOnce(&mut MockEpd) -> MockResult) -> String {
     let (mut epd, recorder) = mock_epd();
     epd.settings = Settings::STOCK;
     run(&mut epd).unwrap();
-    let actual = recorder.trace.borrow();
+    recorder.trace.take()
+}
 
+fn assert_same_trace(expected: &str, actual: &str) {
     for (index, (c, rust)) in expected.lines().zip(actual.lines()).enumerate() {
         assert_eq!(c, rust, "C (left) and Rust (right) differ at event {index}");
     }
     assert_eq!(expected.lines().count(), actual.lines().count());
+}
+
+fn assert_parity(scenario: &str, run: impl FnOnce(&mut MockEpd) -> MockResult) {
+    assert_same_trace(&c_trace(scenario), &rust_trace(run));
 }
 
 #[test]
@@ -184,7 +193,11 @@ fn init() {
 
 #[test]
 fn init_partial() {
-    assert_parity("init_partial", |epd| epd.init_partial());
+    // The only 0x40 is the one that makes the controller swap its RAM planes.
+    let c = c_trace("init_partial");
+    assert_eq!(c.matches("data 40\n").count(), 1);
+    let expected = c.replace("data 40\n", "data 00\n");
+    assert_same_trace(&expected, &rust_trace(|epd| epd.init_partial()));
 }
 
 #[test]
@@ -230,32 +243,64 @@ fn display_partial(epd: &mut MockEpd, region: Region) -> MockResult {
     epd.display_partial(&image(region.buffer_len().unwrap()), region)
 }
 
-#[test]
-fn partial_demo() {
-    assert_parity("partial_demo", |epd| {
-        display_partial(epd, Region::new(10, 150, 200, 50))
-    });
+/// Splits off what the Rust driver does after the refresh, but the C driver
+/// doesn't: writing the region to the other RAM plane.
+fn split_partial(trace: &str) -> (&str, &str) {
+    let ram2 = trace.rfind("command 26\n").expect("RAM 2 is written");
+    let cursor = trace[..ram2].rfind("command 4e\n").expect("cursor is set");
+    trace.split_at(cursor)
 }
 
-/// Covers the 16-bit overflow of the C driver.
+/// The cursor position and the image, as sent with the given RAM command.
+fn ram_write<'a>(trace: &'a str, command: &str) -> (&'a str, &'a str) {
+    let start = trace.find("command 4e\n").unwrap();
+    let (cursor, rest) = trace[start..].split_once(command).unwrap();
+    let end = rest.find("command").unwrap_or(rest.len());
+    (cursor, &rest[..end])
+}
+
+fn assert_partial_parity(c: &str, rust: &str) {
+    let (refresh, after) = split_partial(rust);
+    assert_same_trace(c, refresh);
+    assert!(ram_write(refresh, "command 24\n") == ram_write(after, "command 26\n"));
+}
+
 #[test]
-fn partial_full_screen() {
-    assert_parity("partial_full_screen", |epd| {
-        display_partial(epd, Region::new(0, 0, 960, 680))
-    });
+fn partial_demo() {
+    let rust = rust_trace(|epd| display_partial(epd, Region::new(10, 150, 200, 50)));
+    assert_partial_parity(&c_trace("partial_demo"), &rust);
 }
 
 /// Covers every combination of edge offsets.
 #[test]
 fn partial_alignments() {
-    assert_parity("partial_alignments", |epd| {
-        for x in 500..516 {
-            for width in 1..=24 {
-                display_partial(epd, Region::new(x, 300, width, 2))?;
-            }
+    let c = c_trace("partial_alignments");
+    // Each update starts by setting the window.
+    let mut updates = c.split_inclusive("command 44\n").skip(1);
+    for x in 500..516 {
+        for width in 1..=24 {
+            let rust = rust_trace(|epd| display_partial(epd, Region::new(x, 300, width, 2)));
+            let update = updates.next().unwrap();
+            let update = update.strip_suffix("command 44\n").unwrap_or(update);
+            assert_partial_parity(&format!("command 44\n{update}"), &rust);
         }
-        Ok(())
-    });
+    }
+    assert_eq!(updates.next(), None);
+}
+
+/// The C driver only sends 16064 of the 81600 bytes, due to a 16-bit overflow.
+#[test]
+fn partial_full_screen_is_complete() {
+    let rust = rust_trace(|epd| display_partial(epd, Region::new(0, 0, 960, 680)));
+    let (refresh, after) = split_partial(&rust);
+    let (_, sent) = ram_write(refresh, "command 24\n");
+    assert_eq!(sent.lines().count(), MONO_BUFFER_LEN);
+    assert!(ram_write(refresh, "command 24\n") == ram_write(after, "command 26\n"));
+
+    let c = c_trace("partial_full_screen");
+    let (_, sent_by_c) = ram_write(&c, "command 24\n");
+    assert_eq!(sent_by_c.lines().count(), MONO_BUFFER_LEN % 65_536);
+    assert!(sent.starts_with(sent_by_c));
 }
 
 #[test]

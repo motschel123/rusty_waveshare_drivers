@@ -37,6 +37,7 @@ impl Settings {
 
     /// The settings of the C driver.
     pub const STOCK: Self = Self {
+        partial: waveform::PARTIAL_STOCK,
         gray4: waveform::GRAY4_STOCK,
         ..Self::DEFAULT
     };

@@ -178,6 +178,7 @@ name = "epaper"
 version = "0.1.0"
 dependencies = [
  "clap",
+ "embedded-hal",
  "image",
  "moxcms",
  "rusty_waveshare_drivers",

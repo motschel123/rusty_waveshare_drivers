@@ -14,6 +14,7 @@ import ctypes
 import io
 import os
 import sys
+import threading
 from pathlib import Path
 
 WIDTH = 960
@@ -57,6 +58,57 @@ def preview(image, *, colors="gray4", fit="contain", rotate=0, dither=True):
 def clear():
     """Turn the panel white, for example to store it."""
     _check(_lib.epaper_clear())
+
+
+class Panel:
+    """The panel, for several pictures in a row with partial refreshes.
+
+        with epaper.Panel() as panel:
+            panel.update("first.png")
+            panel.update("second.png")
+
+    The panel stays under power until the end of the `with` block. Don't call
+    epaper.show() or epaper.clear() inside of it.
+    """
+
+    def __init__(self):
+        self._lock = threading.Lock()
+        self._pointer = _lib.epaper_panel_open()
+        if not self._pointer:
+            raise _last_error()
+
+    def show(self, image, *, colors="gray4", fit="contain", rotate=0, dither=True):
+        """Show an image with a full refresh, like epaper.show().
+
+        Do this now and then, as it removes the traces of partial refreshes.
+        """
+        self._draw(_lib.epaper_panel_show, image, colors, fit, rotate, dither)
+
+    def update(self, image, *, fit="contain", rotate=0, dither=True):
+        """Show an image in black and white with a partial refresh.
+
+        This is fast, doesn't flicker, and only refreshes what changed. Always pass
+        the whole image. The first one, or one after grays, gets a full refresh.
+        """
+        self._draw(_lib.epaper_panel_update, image, "bw", fit, rotate, dither)
+
+    def close(self):
+        """Switch the panel off. It keeps the image."""
+        with self._lock:
+            pointer, self._pointer = self._pointer, None
+            _check(_lib.epaper_panel_close(pointer))
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        self.close()
+
+    def _draw(self, function, image, colors, fit, rotate, dither):
+        with _Picture(image, colors, fit, rotate, dither) as picture, self._lock:
+            if not self._pointer:
+                raise EpaperError("the panel is closed")
+            _check(function(self._pointer, picture))
 
 
 class _Options(ctypes.Structure):
@@ -143,6 +195,10 @@ def _load():
         ("epaper_picture_free", None, [ctypes.c_void_p]),
         ("epaper_show", ctypes.c_int, [ctypes.c_void_p]),
         ("epaper_clear", ctypes.c_int, []),
+        ("epaper_panel_open", ctypes.c_void_p, []),
+        ("epaper_panel_show", ctypes.c_int, [ctypes.c_void_p, ctypes.c_void_p]),
+        ("epaper_panel_update", ctypes.c_int, [ctypes.c_void_p, ctypes.c_void_p]),
+        ("epaper_panel_close", ctypes.c_int, [ctypes.c_void_p]),
         ("epaper_last_error", ctypes.c_char_p, []),
     ]:
         getattr(lib, function).restype = result
