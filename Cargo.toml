@@ -1,5 +1,5 @@
 [workspace]
-members = ["tools/epd-runner", "tools/panel-test"]
+members = ["epaper", "tools/epd-runner", "tools/panel-test"]
 
 [package]
 name = "rusty_waveshare_drivers"
@@ -7,6 +7,7 @@ version = "0.1.0"
 edition = "2024"
 rust-version = "1.87"
 description = "Rust port of the Waveshare e-Paper drivers"
+license = "GPL-3.0-or-later"
 publish = false
 
 [features]
@@ -19,3 +20,10 @@ serde = { version = "1.0", default-features = false, features = ["derive"], opti
 
 [target.'cfg(target_os = "linux")'.dependencies]
 linux-embedded-hal = { version = "0.5", default-features = false, features = ["gpio_cdev", "spi"] }
+
+# Image processing is very slow without optimization, also in tests.
+[profile.dev.package.epaper]
+opt-level = 2
+
+[profile.dev.package.image]
+opt-level = 2

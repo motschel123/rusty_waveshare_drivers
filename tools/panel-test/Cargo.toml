@@ -4,10 +4,12 @@ version = "0.1.0"
 edition = "2024"
 rust-version = "1.89"
 description = "Shows an image on the panel through epd-runner, and measures the photo"
+license = "GPL-3.0-or-later"
 publish = false
 
 [dependencies]
 clap = { version = "4.5", features = ["derive"] }
+epaper = { path = "../../epaper" }
 epd-runner = { path = "../epd-runner" }
 image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 rusty_waveshare_drivers = { path = "../..", features = ["serde"] }

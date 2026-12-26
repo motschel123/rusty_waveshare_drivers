@@ -6,7 +6,7 @@ use image::{GrayImage, Luma};
 use rusty_waveshare_drivers::epd13in3k::protocol::{HEIGHT, WIDTH};
 use serde::Serialize;
 
-use crate::dither::Shade;
+use epaper::dither::Shade;
 
 const SOLID_BOTTOM: u32 = 200;
 const DITHERED_BOTTOM: u32 = 400;

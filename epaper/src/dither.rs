@@ -1,6 +1,6 @@
-//! Conversion of grayscale images into the panel's pixel formats.
+//! Reduces grayscale images to the shades and pixel formats of the panel.
 
-use image::{GrayImage, Luma};
+use image::{GrayImage, ImageBuffer, Luma};
 
 /// A shade the panel can show.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -38,31 +38,51 @@ pub const GRAY4: &[Shade] = &[
 /// Absolute reflectance of black and white, from the panel's datasheet.
 const PANEL_RANGE: (f64, f64) = (0.018, 0.366);
 
+/// A grayscale image of target reflectances, see [`reflectance`].
+pub type Targets = ImageBuffer<Luma<f32>, Vec<f32>>;
+
+/// The reflectances that an image with 8 bits per pixel asks for.
+pub fn targets(image: &GrayImage, shades: &[Shade]) -> Targets {
+    let table: Vec<f32> = (0..=255)
+        .map(|value| reflectance(f64::from(value), shades) as f32)
+        .collect();
+    Targets::from_fn(image.width(), image.height(), |x, y| {
+        Luma([table[usize::from(image.get_pixel(x, y).0[0])]])
+    })
+}
+
 /// Replaces every pixel by the nearest shade. With `diffuse`, the rounding
-/// errors are spread to the neighbors (Floyd-Steinberg dithering).
+/// errors are spread to the neighbors: Floyd-Steinberg dithering, with every
+/// other row from right to left, as this avoids visible patterns.
 ///
 /// The eye averages the light of neighboring pixels, not their pixel values, so
 /// this works on reflectances. Otherwise, midtones would come out too bright.
-pub fn quantize(image: &GrayImage, shades: &[Shade], diffuse: bool) -> GrayImage {
-    let targets: Vec<f64> = (0..=255).map(|value| reflectance(value, shades)).collect();
-    let width = image.width() as usize;
-    let mut result = GrayImage::new(image.width(), image.height());
+pub fn quantize(targets: &Targets, shades: &[Shade], diffuse: bool) -> GrayImage {
+    let (width, height) = targets.dimensions();
+    let mut result = GrayImage::new(width, height);
     // Errors carried to the current and the next row, with a margin on each side
-    let mut errors = vec![0.0; width + 2];
-    let mut next_errors = vec![0.0; width + 2];
+    let mut errors = vec![0.0; width as usize + 2];
+    let mut next_errors = vec![0.0; width as usize + 2];
 
-    for (y, row) in image.enumerate_rows() {
-        for (x, _, &Luma([value])) in row {
+    for y in 0..height {
+        let backwards = y % 2 == 1;
+        for step in 0..width {
+            let x = if backwards { width - 1 - step } else { step };
             let i = x as usize + 1;
-            let wanted = targets[usize::from(value)] + errors[i];
+            let wanted = f64::from(targets.get_pixel(x, y).0[0]) + errors[i];
             let shade = nearest(shades, wanted);
             result.put_pixel(x, y, Luma([shade.value]));
             if diffuse {
                 let error = (wanted - shade.reflectance) / 16.0;
-                errors[i + 1] += error * 7.0;
-                next_errors[i - 1] += error * 3.0;
+                let (ahead, behind) = if backwards {
+                    (i - 1, i + 1)
+                } else {
+                    (i + 1, i - 1)
+                };
+                errors[ahead] += error * 7.0;
+                next_errors[behind] += error * 3.0;
                 next_errors[i] += error * 5.0;
-                next_errors[i + 1] += error;
+                next_errors[ahead] += error;
             }
         }
         std::mem::swap(&mut errors, &mut next_errors);
@@ -71,23 +91,27 @@ pub fn quantize(image: &GrayImage, shades: &[Shade], diffuse: bool) -> GrayImage
     result
 }
 
-/// The reflectance that a pixel value should get. The values of the shades map
-/// to exactly these, and the lightness changes evenly in between.
-pub fn reflectance(value: u8, shades: &[Shade]) -> f64 {
-    let Some(upper) = shades.iter().position(|shade| shade.value >= value) else {
+/// The reflectance for a lightness from 0 (black) to 255 (white). The values of
+/// the shades map to exactly theirs, and the lightness on the panel changes
+/// evenly in between. This fits all tones of an image into the panel's range.
+pub fn reflectance(value: f64, shades: &[Shade]) -> f64 {
+    let Some(upper) = shades
+        .iter()
+        .position(|shade| f64::from(shade.value) >= value)
+    else {
         return 1.0;
     };
     let above = shades[upper];
-    if above.value == value || upper == 0 {
+    if upper == 0 || f64::from(above.value) == value {
         return above.reflectance;
     }
     let below = shades[upper - 1];
-    let position = f64::from(value - below.value) / f64::from(above.value - below.value);
+    let position = (value - f64::from(below.value)) / f64::from(above.value - below.value);
     let (dark, light) = (lightness(below.reflectance), lightness(above.reflectance));
     from_lightness(dark + (light - dark) * position)
 }
 
-/// Perceived lightness (CIE L*) of a reflectance between black and white.
+/// Perceived lightness (CIE L*) of a panel reflectance.
 fn lightness(reflectance: f64) -> f64 {
     let (black, white) = PANEL_RANGE;
     116.0 * (black + reflectance * (white - black)).cbrt() - 16.0
@@ -138,9 +162,12 @@ mod tests {
     fn dithering_reflects_the_right_amount_of_light() {
         let image = GrayImage::from_pixel(160, 160, Luma([100]));
         for shades in [MONO, GRAY4] {
-            let result = quantize(&image, shades, true);
-            let light: f64 = result.iter().map(|&value| reflectance(value, shades)).sum();
-            let (average, target) = (light / (160.0 * 160.0), reflectance(100, shades));
+            let result = quantize(&targets(&image, shades), shades, true);
+            let light: f64 = result
+                .iter()
+                .map(|&value| reflectance(f64::from(value), shades))
+                .sum();
+            let (average, target) = (light / (160.0 * 160.0), reflectance(100.0, shades));
             assert!((average - target).abs() < 0.01, "{average}, not {target}");
         }
     }
@@ -149,7 +176,7 @@ mod tests {
     fn shades_stay_solid() {
         for shade in GRAY4 {
             let image = GrayImage::from_pixel(80, 80, Luma([shade.value]));
-            assert!(quantize(&image, GRAY4, true) == image);
+            assert!(quantize(&targets(&image, GRAY4), GRAY4, true) == image);
         }
     }
 }

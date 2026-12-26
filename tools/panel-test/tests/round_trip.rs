@@ -4,9 +4,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
+use epaper::dither::{MONO, reflectance};
 use epd_runner::limits;
 use epd_runner::protocol::{Mode, Request};
-use panel_test::dither::{MONO, reflectance};
 use rusty_waveshare_drivers::epd13in3k::Settings;
 
 /// A working folder with a config that points to the simulation.
@@ -100,7 +100,8 @@ fn measures_dithered_grays() {
     let setup = Setup::new("mono", 0);
     let folder = setup.run_ok(&["run", "--mode", "mono"]);
     // Bright pixels cover as much of the area as light should be reflected.
-    let expected = [0, 36, 73, 109, 146, 182, 219, 255].map(|sent| reflectance(sent, MONO));
+    let expected =
+        [0, 36, 73, 109, 146, 182, 219, 255].map(|sent| reflectance(f64::from(sent), MONO));
     assert_close(&relative_brightness(&folder, "dithered"), &expected);
 }
 

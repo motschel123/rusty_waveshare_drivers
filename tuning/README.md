@@ -74,4 +74,4 @@ Changes to the driver code only reach the panel after you run
 - Never change the limits, the wait or the installed runner. Ask the user.
 - Move good values to `src/epd13in3k/waveform.rs`, and keep `Settings::STOCK` equal
   to the C driver. When the grays change, update `GRAY4` in
-  `tools/panel-test/src/dither.rs` too, as dithering relies on them.
+  `epaper/src/dither.rs` too, as dithering relies on them.

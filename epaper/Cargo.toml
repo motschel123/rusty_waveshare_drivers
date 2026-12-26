@@ -1,0 +1,18 @@
+[package]
+name = "epaper"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.89"
+description = "Shows any image on the 13.3inch e-Paper HAT (K), from the command line, Rust, C or Python"
+license = "GPL-3.0-or-later"
+publish = false
+
+[lib]
+# The cdylib is for other programming languages.
+crate-type = ["lib", "cdylib"]
+
+[dependencies]
+clap = { version = "4.5", features = ["derive"] }
+image = { version = "0.25", default-features = false, features = ["bmp", "gif", "jpeg", "png", "pnm", "tiff", "webp"] }
+moxcms = "0.7"
+rusty_waveshare_drivers = { path = ".." }

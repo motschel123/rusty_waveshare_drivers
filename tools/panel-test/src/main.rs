@@ -8,12 +8,13 @@ use std::process::{Command, ExitCode, Stdio};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
+use epaper::dither::{GRAY4, MONO, pack, quantize, targets};
+use epaper::{Colors, Fit, Options, Picture};
 use epd_runner::limits;
 use epd_runner::protocol::{Job, Mode, Reply, Request};
-use image::imageops::{self, FilterType};
-use image::{GrayImage, ImageReader};
+use image::GrayImage;
+use image::imageops;
 use panel_test::chart::{self, Patch};
-use panel_test::dither::{GRAY4, MONO, pack, quantize};
 use panel_test::perspective::{Homography, Point, warp};
 use rusty_waveshare_drivers::epd13in3k::Settings;
 use rusty_waveshare_drivers::epd13in3k::protocol::{HEIGHT, WIDTH};
@@ -53,7 +54,7 @@ struct RunArgs {
     /// Driver settings to try (default: those of the Rust driver)
     #[arg(long)]
     settings: Option<PathBuf>,
-    /// PNG or JPEG file, cropped to fill the panel (default: the test chart)
+    /// Image file, cropped to fill the panel (default: the test chart)
     #[arg(long)]
     image: Option<PathBuf>,
     /// Use the nearest level for each pixel instead of dithering
@@ -173,11 +174,26 @@ fn run_test(cli: &Cli, args: &RunArgs) -> Result<(), Box<dyn Error>> {
     // The Raspberry Pi checks this again. Doing so here saves a connection.
     limits::check(&request)?;
 
-    let source = match &args.image {
-        Some(path) => load_image(path)?,
-        None => chart::draw(shades),
+    let mut sent = match &args.image {
+        Some(path) => {
+            let options = Options {
+                colors: if bits_per_pixel == 1 {
+                    Colors::BlackWhite
+                } else {
+                    Colors::Gray4
+                },
+                fit: Fit::Cover,
+                dither: !args.no_dither,
+                ..Options::default()
+            };
+            Picture::open(path, &options)?.preview().clone()
+        }
+        None => quantize(
+            &targets(&chart::draw(shades), shades),
+            shades,
+            !args.no_dither,
+        ),
     };
-    let mut sent = quantize(&source, shades, !args.no_dither);
     if let Some([x, y, width, height]) = request.region.map(|region| region.map(u32::from)) {
         sent = imageops::crop_imm(&sent, x, y, width, height).to_image();
     }
@@ -228,16 +244,6 @@ fn read_toml<T: for<'a> Deserialize<'a>>(path: &Path) -> Result<T, Box<dyn Error
     let context = |error: &dyn Error| format!("{}: {error}", path.display());
     let text = fs::read_to_string(path).map_err(|error| context(&error))?;
     Ok(toml::from_str(&text).map_err(|error| context(&error))?)
-}
-
-fn load_image(path: &Path) -> Result<GrayImage, Box<dyn Error>> {
-    let image = ImageReader::open(path)
-        .map_err(|error| format!("{}: {error}", path.display()))?
-        .decode()?;
-    let (width, height) = PANEL_SIZE;
-    Ok(image
-        .resize_to_fill(width, height, FilterType::Lanczos3)
-        .into_luma8())
 }
 
 /// Sends a job to the Raspberry Pi and returns the photo.
